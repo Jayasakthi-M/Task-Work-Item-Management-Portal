@@ -274,3 +274,4 @@ git push -u origin main
      git pull origin main
      git branch -d feature/task-priority-filters
      ```
+This repository uses feature branches and pull requests to manage project updates.
