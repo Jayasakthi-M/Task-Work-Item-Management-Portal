@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task &amp; Work Item Management Portal</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">TP</div>
+          <div>
+            <h1>Task &amp; Work Item Portal</h1>
+            <p class="brand-subtitle">ASP.NET Core Web API &middot; EF Core LINQ &middot; SQL Server</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="connection-badge" class="status-pill status-pill--checking" title="Backend &amp; SQL Server health">
+            <span class="status-dot"></span>
+            <span id="connection-text">Checking API...</span>
+          </span>
+          <button id="btn-manage-meta" class="btn btn-secondary" type="button">
+            Categories &amp; Statuses
+          </button>
+          <button id="btn-new-task" class="btn btn-primary" type="button">
+            + New Task
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- KPI Summary Section -->
+      <section class="summary-grid" aria-label="Dashboard Summary">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Work Items</span>
+          <strong id="kpi-total" class="kpi-value">0</strong>
+          <span class="kpi-hint">Across all categories</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Open Items</span>
+          <strong id="kpi-open" class="kpi-value kpi-value--info">0</strong>
+          <span class="kpi-hint">Pending completion</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Completed</span>
+          <strong id="kpi-completed" class="kpi-value kpi-value--success">0</strong>
+          <span class="kpi-hint">Marked as done</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Overdue</span>
+          <strong id="kpi-overdue" class="kpi-value kpi-value--danger">0</strong>
+          <span class="kpi-hint">Past due date &amp; open</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Estimated Effort</span>
+          <strong id="kpi-hours" class="kpi-value">0h</strong>
+          <span class="kpi-hint">Total planned hours</span>
+        </article>
+      </section>
+
+      <!-- Status Distribution Strip (from Stored Procedure usp_GetTaskSummaryByStatus) -->
+      <section class="status-strip-card" aria-label="Status Breakdown">
+        <div class="section-header-row">
+          <h2>Workflow Distribution</h2>
+          <span class="muted-caption">Live SQL Server stored procedure metrics</span>
+        </div>
+        <div id="status-breakdown" class="status-breakdown"></div>
+      </section>
+
+      <!-- Search, Filter, Sort & Grouping Toolbar -->
+      <section class="toolbar-card" aria-label="Task Filters and Controls">
+        <div class="toolbar-grid">
+          <div class="field-group field-group--search">
+            <label for="filter-search">Search</label>
+            <input id="filter-search" type="search" placeholder="Search title, description, assignee..."
+              autocomplete="off" />
+          </div>
+
+          <div class="field-group">
+            <label for="filter-category">Category</label>
+            <select id="filter-category">
+              <option value="">All Categories</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="">All Statuses</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="filter-priority">Priority</label>
+            <select id="filter-priority">
+              <option value="">All Priorities</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="sort-by">Sort By (LINQ)</label>
+            <div class="sort-pair">
+              <select id="sort-by">
+                <option value="updatedAt">Last Updated</option>
+                <option value="dueDate">Due Date</option>
+                <option value="priority">Priority</option>
+                <option value="title">Title</option>
+                <option value="category">Category</option>
+                <option value="status">Status</option>
+                <option value="createdAt">Created Date</option>
+              </select>
+              <button id="btn-sort-dir" class="btn btn-icon" type="button" title="Toggle sort direction"
+                aria-label="Toggle sort direction" data-dir="desc">
+                ↓ Desc
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="group-by">Group By (LINQ)</label>
+            <select id="group-by">
+              <option value="none">No Grouping (List)</option>
+              <option value="status">Group by Status</option>
+              <option value="category">Group by Category</option>
+              <option value="priority">Group by Priority</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toolbar-footer">
+          <span id="results-count" class="muted-caption">Loading work items...</span>
+          <div class="toolbar-footer-actions">
+            <button id="btn-reset-filters" class="btn btn-ghost" type="button">Reset Filters</button>
+            <button id="btn-refresh" class="btn btn-ghost" type="button">Refresh</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Task Workspace -->
+      <section id="tasks-container" class="tasks-workspace" aria-live="polite">
+        <div class="loading-state">Loading tasks from SQL Server...</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create / Edit Task Modal -->
+  <div id="task-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="task-modal-title">Create Work Item</h2>
+        <button class="btn-close" type="button" data-close-modal="task-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="task-form" novalidate>
+        <input type="hidden" id="task-id" />
+        <div id="task-form-error" class="alert alert--error hidden" role="alert"></div>
+
+        <div class="form-grid">
+          <div class="field-group field-group--full">
+            <label for="task-title">Title <span class="required">*</span></label>
+            <input id="task-title" name="Title" type="text" maxlength="200" required
+              placeholder="e.g., Implement OAuth2 PKCE flow" />
+            <span class="field-error" data-error-for="Title"></span>
+          </div>
+
+          <div class="field-group field-group--full">
+            <label for="task-description">Description</label>
+            <textarea id="task-description" name="Description" rows="3" maxlength="2000"
+              placeholder="Add acceptance criteria, technical notes, or links..."></textarea>
+            <span class="field-error" data-error-for="Description"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-category">Category <span class="required">*</span></label>
+            <select id="task-category" name="CategoryId" required></select>
+            <span class="field-error" data-error-for="CategoryId"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-status">Status <span class="required">*</span></label>
+            <select id="task-status" name="StatusId" required></select>
+            <span class="field-error" data-error-for="StatusId"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-priority">Priority <span class="required">*</span></label>
+            <select id="task-priority" name="Priority" required>
+              <option value="Low">Low</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="High">High</option>
+              <option value="Critical">Critical</option>
+            </select>
+            <span class="field-error" data-error-for="Priority"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-due-date">Due Date</label>
+            <input id="task-due-date" name="DueDate" type="date" />
+            <span class="field-error" data-error-for="DueDate"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-hours">Estimated Hours</label>
+            <input id="task-hours" name="EstimatedHours" type="number" min="0" max="9999.99" step="0.5"
+              placeholder="e.g., 4.5" />
+            <span class="field-error" data-error-for="EstimatedHours"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="task-assignee">Assignee</label>
+            <input id="task-assignee" name="Assignee" type="text" maxlength="120" placeholder="e.g., Priya Nair" />
+            <span class="field-error" data-error-for="Assignee"></span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="task-modal">Cancel</button>
+          <button id="btn-save-task" class="btn btn-primary" type="submit">Save Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- View Task Details Modal -->
+  <div id="view-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="view-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="view-modal-title">Work Item Details</h2>
+        <button class="btn-close" type="button" data-close-modal="view-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="view-modal-body" class="detail-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="view-modal">Close</button>
+        <button id="btn-view-edit" class="btn btn-primary" type="button">Edit Task</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+    aria-labelledby="delete-modal-title">
+    <div class="modal-panel modal-panel--sm">
+      <div class="modal-header">
+        <h2 id="delete-modal-title">Confirm Deletion</h2>
+        <button class="btn-close" type="button" data-close-modal="delete-modal"
+          aria-label="Close modal">&times;</button>
+      </div>
+      <p id="delete-modal-message" class="delete-message"></p>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="delete-modal">Cancel</button>
+        <button id="btn-confirm-delete" class="btn btn-danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage Categories & Statuses Modal -->
+  <div id="meta-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="meta-modal-title">
+    <div class="modal-panel modal-panel--lg">
+      <div class="modal-header">
+        <h2 id="meta-modal-title">Manage Categories &amp; Statuses</h2>
+        <button class="btn-close" type="button" data-close-modal="meta-modal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button id="tab-categories" class="tab-btn active" type="button" role="tab"
+          aria-selected="true">Categories</button>
+        <button id="tab-statuses" class="tab-btn" type="button" role="tab" aria-selected="false">Statuses</button>
+      </div>
+
+      <!-- Categories Tab Panel -->
+      <div id="panel-categories" class="tab-panel">
+        <form id="category-form" class="meta-form" novalidate>
+          <input type="hidden" id="cat-id" />
+          <div class="meta-form-row">
+            <div class="field-group">
+              <label for="cat-name">Category Name <span class="required">*</span></label>
+              <input id="cat-name" type="text" maxlength="100" required placeholder="e.g., Security" />
+            </div>
+            <div class="field-group field-group--color">
+              <label for="cat-color">Color</label>
+              <input id="cat-color" type="color" value="#4F46E5" />
+            </div>
+            <div class="field-group field-group--grow">
+              <label for="cat-desc">Description</label>
+              <input id="cat-desc" type="text" maxlength="500" placeholder="Optional description" />
+            </div>
+            <div class="meta-form-actions">
+              <button id="btn-save-category" class="btn btn-primary" type="submit">Add Category</button>
+              <button id="btn-cancel-category" class="btn btn-ghost hidden" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="category-form-error" class="alert alert--error hidden"></div>
+        </form>
+        <div id="categories-list" class="meta-list"></div>
+      </div>
+
+      <!-- Statuses Tab Panel -->
+      <div id="panel-statuses" class="tab-panel hidden">
+        <form id="status-form" class="meta-form" novalidate>
+          <input type="hidden" id="status-id" />
+          <div class="meta-form-row">
+            <div class="field-group">
+              <label for="status-name">Status Name <span class="required">*</span></label>
+              <input id="status-name" type="text" maxlength="50" required placeholder="e.g., Blocked" />
+            </div>
+            <div class="field-group field-group--order">
+              <label for="status-order">Order</label>
+              <input id="status-order" type="number" min="0" max="1000" value="5" />
+            </div>
+            <div class="field-group field-group--color">
+              <label for="status-color">Color</label>
+              <input id="status-color" type="color" value="#64748B" />
+            </div>
+            <div class="field-group field-group--grow">
+              <label for="status-desc">Description</label>
+              <input id="status-desc" type="text" maxlength="250" placeholder="Optional description" />
+            </div>
+            <label class="checkbox-inline">
+              <input id="status-completed" type="checkbox" />
+              <span>Completed State</span>
+            </label>
+            <div class="meta-form-actions">
+              <button id="btn-save-status" class="btn btn-primary" type="submit">Add Status</button>
+              <button id="btn-cancel-status" class="btn btn-ghost hidden" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="status-form-error" class="alert alert--error hidden"></div>
+        </form>
+        <div id="statuses-list" class="meta-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+
+</html>
